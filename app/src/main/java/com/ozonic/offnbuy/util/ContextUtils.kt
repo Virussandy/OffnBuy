@@ -25,9 +25,13 @@ fun Context.findActivity(): Activity {
  *
  * @param context The context from which to share.
  */
-fun appShare(context: Context) {
-    val shareText = "Check out OffnBuy for the best deals! Download it here:\n" +
+fun appShare(context: Context, referrerId: String?) {
+    var shareText = "Check out OffnBuy for the best deals! Download it here:\n" +
             "https://play.google.com/store/apps/details?id=${context.packageName}"
+
+    if (!referrerId.isNullOrBlank()) {
+        shareText += "&referrer=$referrerId"
+    }
 
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND

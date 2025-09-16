@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import com.ozonic.offnbuy.data.local.model.UserProfileEntity
-import com.ozonic.offnbuy.domain.model.User
 import kotlinx.coroutines.flow.Flow
 
 /**

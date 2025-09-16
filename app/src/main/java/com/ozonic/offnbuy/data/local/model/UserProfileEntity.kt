@@ -3,6 +3,7 @@ package com.ozonic.offnbuy.data.local.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.ozonic.offnbuy.domain.model.UserProfile
+import java.util.Date
 
 /**
  * Represents a user profile in the local database.
@@ -20,7 +21,11 @@ data class UserProfileEntity(
     val name: String? = null, // Added default value
     val email: String? = null, // Added default value
     val phone: String? = null, // Added default value
-    val profilePic: String? = null // Added default value
+    val profilePic: String? = null, // Added default value
+    val createdAt: Date? = null,
+    val fcmToken: String? = null,
+    val hasPendingWithdrawal: Boolean? = null,
+    val referralCount: Int? = null
 ) {
     /**
      * Converts this entity to a [UserProfile] domain model.
@@ -33,7 +38,11 @@ data class UserProfileEntity(
             name = name,
             email = email,
             phone = phone,
-            profilePic = profilePic
+            profilePic = profilePic,
+            createdAt = createdAt,
+            fcmToken = fcmToken,
+            hasPendingWithdrawal = hasPendingWithdrawal,
+            referralCount = referralCount
         )
     }
 }

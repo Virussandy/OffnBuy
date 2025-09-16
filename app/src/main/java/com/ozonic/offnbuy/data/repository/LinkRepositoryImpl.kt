@@ -1,6 +1,7 @@
 package com.ozonic.offnbuy.data.repository
 
-import com.ozonic.offnbuy.BuildConfig
+import com.google.firebase.Firebase
+import com.google.firebase.remoteconfig.remoteConfig
 import com.ozonic.offnbuy.data.remote.dto.ApiRequest
 import com.ozonic.offnbuy.data.remote.dto.ApiResponse
 import com.ozonic.offnbuy.domain.repository.LinkRepository
@@ -36,8 +37,9 @@ class LinkRepositoryImpl(private val connectivityObserver: NetworkConnectivityOb
         }
     }
 
-    private val apiUrl = BuildConfig.API_URL
-    private val apiToken = BuildConfig.API_TOKEN
+    private val remoteConfig = Firebase.remoteConfig
+    private val apiUrl by lazy { remoteConfig.getString("api_url") }
+    private val apiToken by lazy { remoteConfig.getString("api_token") }
 
     override suspend fun generateLink(productLink: String): ApiResponse {
         if (!connectivityObserver.observe().first()) {

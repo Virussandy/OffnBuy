@@ -1,4 +1,4 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 /**
  * Represents the UI state for the settings-related composables.

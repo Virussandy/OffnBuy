@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.ozonic.offnbuy.presentation.ui.screens.SettingsState
+import com.ozonic.offnbuy.ui.screens.SettingsState
 import com.ozonic.offnbuy.util.SharedPrefManager
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.stateIn
 
 class SettingsViewModel(
     private val application: Application,
-    private val authViewModel: AuthViewModel, // Kept for observing user session if needed in future
     private val sharedPrefManager: SharedPrefManager
 ) : ViewModel() {
 

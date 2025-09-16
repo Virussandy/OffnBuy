@@ -1,9 +1,11 @@
 package com.ozonic.offnbuy.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.ozonic.offnbuy.data.local.model.SupportedStoreEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -34,4 +36,19 @@ interface SupportedStoreDao {
      */
     @Query("DELETE FROM supported_stores")
     suspend fun clearAll()
+
+    /**
+     * **NEW TRANSACTIONAL FUNCTION**
+     * Clears all existing stores and inserts a new list in a single, atomic transaction.
+     * This ensures the local database is an exact mirror of the remote data after a sync.
+     */
+    @Transaction
+    suspend fun clearAndInsert(stores: List<SupportedStoreEntity>) {
+        clearAll()
+        insertAll(stores)
+    }
+
+
+    @Delete
+    suspend fun delete(store: SupportedStoreEntity)
 }

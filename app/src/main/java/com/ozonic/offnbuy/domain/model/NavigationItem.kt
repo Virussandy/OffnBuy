@@ -1,6 +1,7 @@
 package com.ozonic.offnbuy.domain.model
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
@@ -46,6 +47,11 @@ sealed class NavigationItem(
     object Links : NavigationItem(
         route = Routes.Links.route,
         icon = Icons.Filled.Link
+    )
+
+    object Wallet : NavigationItem(
+        route = "wallet",
+        icon = Icons.Default.AccountBalanceWallet
     )
 
     object DealDetailScreen : NavigationItem(

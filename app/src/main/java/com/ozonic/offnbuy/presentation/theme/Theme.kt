@@ -113,10 +113,6 @@ fun OffnBuyTheme(
     if(!view.isInEditMode){
         SideEffect {
             val window = (view.context as Activity).window
-            // Make system bars transparent
-            window.statusBarColor = Color.Transparent.toArgb()
-            window.navigationBarColor = Color.Transparent.toArgb()
-            // Make sure content draws behind the system bars
             WindowCompat.setDecorFitsSystemWindows(window, false)
 
             val insetsController = WindowCompat.getInsetsController(window, view)

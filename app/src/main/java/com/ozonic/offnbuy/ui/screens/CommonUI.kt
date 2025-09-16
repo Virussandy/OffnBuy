@@ -1,4 +1,4 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -14,14 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
@@ -74,3 +80,36 @@ fun OfflineBanner(isOnline: Boolean) {
         }
     }
 }
+
+@Composable
+fun Disclaimer(onClick: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.extraSmall,
+        colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Deal prices and stock levels can change quickly. Please always verify the final price on the store's website before making a purchase.",
+//                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+//                maxLines = 1,
+//                softWrap = false, // stay on one line
+//                overflow = TextOverflow.Clip,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp).weight(1f)
+
+            )
+            IconButton(
+                onClick = onClick,
+            ){
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            }
+        }
+    }
+}
+

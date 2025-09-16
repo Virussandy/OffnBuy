@@ -37,6 +37,14 @@ interface NotifiedDealDao {
     fun getAllNotifications(): Flow<List<NotifiedDealEntity>>
 
     /**
+     * @param limit The number of items to retrieve.
+     * @param offset The starting position.
+     * @return A list of [NotifiedDealEntity] objects.
+     */
+    @Query("SELECT * FROM notified_deals ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    suspend fun getNotificationsPaginated(limit: Int, offset: Int): List<NotifiedDealEntity>
+
+    /**
      * Deletes a notified deal from the database by its ID.
      *
      * @param dealId The ID of the notified deal to delete.

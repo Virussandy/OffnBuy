@@ -1,6 +1,3 @@
-import io.grpc.internal.SharedResourceHolder.release
-import io.netty.util.ReferenceCountUtil.release
-import org.gradle.kotlin.dsl.release
 import java.util.Properties
 
 val localProperties = Properties()
@@ -13,8 +10,9 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
-    id("com.google.devtools.ksp") version "2.2.0-2.0.2"
+    id("com.google.firebase.crashlytics")
+    id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -25,8 +23,8 @@ android {
         applicationId = "com.ozonic.offnbuy"
         minSdk = 30
         targetSdk = 35
-        versionCode = 34
-        versionName = "1.0.33"
+        versionCode = 50
+        versionName = "1.1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -45,28 +43,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures {
         buildConfig = true
-    }
-
-    buildTypes{
-        release {
-            signingConfig = signingConfigs.getByName("release")
-            buildConfigField("String", "APP_ID", "${localProperties.getProperty("APP_ID")}")
-            buildConfigField("String", "API_KEY", "${localProperties.getProperty("API_KEY")}")
-            buildConfigField("String", "INDEX_NAME", "${localProperties.getProperty("INDEX_NAME")}")
-            buildConfigField("String", "API_URL", "${localProperties.getProperty("API_URL")}")
-            buildConfigField("String", "API_TOKEN", "${localProperties.getProperty("API_TOKEN")}")
-        }
-        debug {
-            buildConfigField("String", "APP_ID", "${localProperties.getProperty("APP_ID")}")
-            buildConfigField("String", "API_KEY", "${localProperties.getProperty("API_KEY")}")
-            buildConfigField("String", "INDEX_NAME", "${localProperties.getProperty("INDEX_NAME")}")
-            buildConfigField("String", "API_URL", "${localProperties.getProperty("API_URL")}")
-            buildConfigField("String", "API_TOKEN", "${localProperties.getProperty("API_TOKEN")}")
-        }
+        compose = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -116,8 +98,6 @@ dependencies {
     implementation( libs.compose)
 
     // Import the BoM for the Firebase platform
-    // Declare the dependency for the Cloud FireStore library
-    // When using the BoM, you don't specify versions in Firebase library dependencies
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation (libs.firebase.messaging)
@@ -125,6 +105,9 @@ dependencies {
     implementation(libs.firebase.storage)
     implementation(libs.firebase.firestore)
     implementation(libs.play.services.auth)
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.perf)
 
     implementation (libs.androidx.core.splashscreen)
 
@@ -149,4 +132,6 @@ dependencies {
     implementation(libs.app.update.ktx)
     implementation(libs.google.firebase.appcheck.playintegrity)
     implementation(libs.recaptcha)
+    implementation(libs.installreferrer)
+    implementation(libs.android.image.cropper)
 }

@@ -49,4 +49,15 @@ class GetDealsUseCase(private val dealsRepository: DealsRepository) {
     fun listenForNewDeals(latestDealTimestamp: String, onNewDeal: (Deal) -> Unit): ListenerRegistration? {
         return dealsRepository.listenForNewDeals(latestDealTimestamp, onNewDeal)
     }
+
+    suspend fun getNewDealsCount(since: String): Int {
+        return dealsRepository.getNewDealsCount(since)
+    }
+
+    suspend fun getLatestDeal(): Deal? {
+        return dealsRepository.getLatestDeal()
+    }
+    suspend fun clearAllDeals() {
+        dealsRepository.clearAllDeals()
+    }
 }

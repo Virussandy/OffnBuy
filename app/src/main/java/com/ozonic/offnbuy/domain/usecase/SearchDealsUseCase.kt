@@ -17,8 +17,8 @@ class SearchDealsUseCase(private val searchRepository: SearchRepository) {
      * @param page The page number for pagination.
      * @return A pair of a list of [Deal] objects and a boolean indicating if there are more items.
      */
-    suspend fun execute(query: String, page: Int): Pair<List<Deal>, Boolean> {
-        return searchRepository.searchDeals(query, page)
+    suspend fun execute(query: String, page: Int, sortOption: String?): Pair<List<Deal>, Boolean> {
+        return searchRepository.searchDeals(query, page, sortOption)
     }
 
     /**

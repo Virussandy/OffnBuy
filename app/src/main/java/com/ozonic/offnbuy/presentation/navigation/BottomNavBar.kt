@@ -14,25 +14,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
-import com.ozonic.offnbuy.di.AppModule
 import com.ozonic.offnbuy.di.ViewModelModule
 import com.ozonic.offnbuy.domain.model.NavigationItem
 import com.ozonic.offnbuy.domain.model.Routes
 import com.ozonic.offnbuy.presentation.viewmodel.NotificationViewModel
 import com.ozonic.offnbuy.presentation.viewmodel.NotificationViewModelFactory
+import kotlin.math.absoluteValue
 
 @Composable
 fun BottomNavBar(navController: NavController) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // Correct instantiation using the factory with dependencies
     val context = LocalContext.current
     val notificationViewModel: NotificationViewModel = viewModel(
         factory = NotificationViewModelFactory(
             getNotificationsUseCase = ViewModelModule.provideGetNotificationsUseCase(context),
-            sharedPrefManager = AppModule.provideSharedPrefManager(context)
+            context = context
         )
     )
     val unseenCount by notificationViewModel.unseenCount.collectAsState()
@@ -44,7 +44,11 @@ fun BottomNavBar(navController: NavController) {
                     if (it.route == Routes.Notifications.route) {
                         BadgedBox(
                             badge = {
-                                if (unseenCount > 0) {
+                                if (unseenCount > 10) {
+                                    Badge {
+                                        Text(text = "10+")
+                                    }
+                                }else if (unseenCount > 0 && unseenCount < 10) {
                                     Badge {
                                         Text(text = unseenCount.toString())
                                     }
@@ -60,7 +64,7 @@ fun BottomNavBar(navController: NavController) {
                 onClick = {
                     if (currentRoute != it.route) {
                         navController.navigate(route = it.route) {
-                            popUpTo(navController.graph.startDestinationId) {
+                            popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
                             launchSingleTop = true

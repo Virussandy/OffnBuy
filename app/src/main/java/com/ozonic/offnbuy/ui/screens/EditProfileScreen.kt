@@ -1,4 +1,4 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 import android.net.Uri
 import android.widget.Toast
@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -26,12 +27,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.canhub.cropper.CropImageContract
+import com.canhub.cropper.CropImageContractOptions
+import com.canhub.cropper.CropImageOptions
+import com.canhub.cropper.CropImageView
 import com.google.firebase.auth.PhoneAuthProvider
 import com.ozonic.offnbuy.R
-import com.ozonic.offnbuy.domain.model.User
 import com.ozonic.offnbuy.domain.model.UserProfile
 import com.ozonic.offnbuy.presentation.viewmodel.AuthViewModel
-import com.ozonic.offnbuy.presentation.viewmodel.ProfileState
 import com.ozonic.offnbuy.util.findActivity
 
 private enum class EditDialog {
@@ -47,11 +50,43 @@ fun EditProfileScreen(navController: NavController, authViewModel: AuthViewModel
 
     var currentDialog by remember { mutableStateOf(EditDialog.NONE) }
     var phoneNumberToVerify by remember { mutableStateOf("") }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    val cropActivityLauncher = rememberLauncherForActivityResult(
+        contract = CropImageContract()
+    ) { result ->
+        if (result.isSuccessful) {
+            // The cropped image URI is available here
+            result.uriContent?.let { croppedUri ->
+                authViewModel.updateProfilePicture(croppedUri)
+            }
+        } else {
+            val exception = result.error
+            Toast.makeText(
+                context,
+                "Image cropping failed: ${exception?.message}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let { authViewModel.updateProfilePicture(it) }
+        uri?.let {
+            val cropOptions = CropImageContractOptions(
+                uri = it,
+                cropImageOptions = CropImageOptions(
+                    aspectRatioX = 1,
+                    aspectRatioY = 1,
+                    fixAspectRatio = true,
+                    guidelines = CropImageView.Guidelines.ON,
+                    cropShape = CropImageView.CropShape.OVAL,
+                    outputCompressQuality = 70 // Compress image for faster uploads
+                )
+            )
+            cropActivityLauncher.launch(cropOptions)
+        }
     }
 
 
@@ -90,13 +125,16 @@ fun EditProfileScreen(navController: NavController, authViewModel: AuthViewModel
             )
         }
     ) { paddingValues ->
-        Box(modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
             currentUser?.let { user ->
                 EditProfileContent(
                     user = user,
                     onUpdateProfilePicture = { imagePickerLauncher.launch("image/*") },
+                    onRemoveProfilePicture = { authViewModel.removeProfilePicture() },
                     onEditName = { currentDialog = EditDialog.NAME },
                     onEditEmail = { currentDialog = EditDialog.EMAIL },
                     onEditPhone = { currentDialog = EditDialog.PHONE }
@@ -108,16 +146,29 @@ fun EditProfileScreen(navController: NavController, authViewModel: AuthViewModel
                         title = "Edit Name",
                         initialValue = user.name ?: "",
                         isLoading = isDialogLoading,
-                        onDismiss = { currentDialog = EditDialog.NONE },
-                        onSave = { newName -> authViewModel.updateDisplayName(newName) }
+                        onDismiss = {
+                            keyboardController?.hide()
+                            currentDialog = EditDialog.NONE
+                        },
+                        onSave = { newName ->
+                            keyboardController?.hide()
+                            authViewModel.updateDisplayName(newName)
+
+                        }
                     )
 
                     EditDialog.EMAIL -> EditDialog(
                         title = "Edit Email",
                         initialValue = user.email ?: "",
                         isLoading = isDialogLoading,
-                        onDismiss = { currentDialog = EditDialog.NONE },
-                        onSave = { newEmail -> authViewModel.verifyBeforeUpdateEmail(newEmail) },
+                        onDismiss = {
+                            keyboardController?.hide()
+                            currentDialog = EditDialog.NONE
+                        },
+                        onSave = { newEmail ->
+                            keyboardController?.hide()
+                            authViewModel.verifyBeforeUpdateEmail(newEmail)
+                        },
                         keyboardType = KeyboardType.Email
                     )
 
@@ -125,9 +176,13 @@ fun EditProfileScreen(navController: NavController, authViewModel: AuthViewModel
                         title = "Edit Phone",
                         initialValue = user.phone?.removePrefix("+91") ?: "",
                         isLoading = isDialogLoading,
-                        onDismiss = { currentDialog = EditDialog.NONE },
+                        onDismiss = {
+                            keyboardController?.hide()
+                            currentDialog = EditDialog.NONE
+                        },
                         onSave = { newPhone ->
                             phoneNumberToVerify = "+91$newPhone"
+                            keyboardController?.hide()
                             authViewModel.sendOtpForUpdate(
                                 phoneNumberToVerify,
                                 context.findActivity()
@@ -138,10 +193,10 @@ fun EditProfileScreen(navController: NavController, authViewModel: AuthViewModel
 
                     EditDialog.OTP -> profileState.phoneVerificationId?.let { verificationId ->
                         OtpVerificationDialog(
-                            verificationId = verificationId,
                             isLoading = isDialogLoading,
                             onDismiss = { currentDialog = EditDialog.NONE },
                             onVerify = { otp ->
+                                keyboardController?.hide()
                                 val credential =
                                     PhoneAuthProvider.getCredential(verificationId, otp)
                                 authViewModel.updatePhoneNumber(credential)
@@ -168,7 +223,7 @@ fun EditDialog(
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     var text by remember { mutableStateOf(initialValue) }
 
@@ -209,10 +264,9 @@ fun EditDialog(
 
 @Composable
 fun OtpVerificationDialog(
-    verificationId: String,
     isLoading: Boolean,
     onDismiss: () -> Unit,
-    onVerify: (String) -> Unit
+    onVerify: (String) -> Unit,
 ) {
     var otp by remember { mutableStateOf("") }
     AlertDialog(
@@ -250,9 +304,10 @@ fun OtpVerificationDialog(
 fun EditProfileContent(
     user: UserProfile,
     onUpdateProfilePicture: () -> Unit,
+    onRemoveProfilePicture: () -> Unit,
     onEditName: () -> Unit,
     onEditEmail: () -> Unit,
-    onEditPhone: () -> Unit
+    onEditPhone: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -261,7 +316,11 @@ fun EditProfileContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        ProfilePicture(photoUrl = user.profilePic, onUpdate = onUpdateProfilePicture)
+        ProfilePicture(
+            photoUrl = user.profilePic,
+            onUpdate = onUpdateProfilePicture,
+            onRemove = onRemoveProfilePicture
+        )
         Spacer(modifier = Modifier.height(16.dp))
         ProfileInfoItem(
             icon = Icons.Default.Person,
@@ -287,7 +346,7 @@ fun EditProfileContent(
 }
 
 @Composable
-fun ProfilePicture(photoUrl: String?, onUpdate: () -> Unit) {
+fun ProfilePicture(photoUrl: String?, onUpdate: () -> Unit, onRemove: () -> Unit) {
     Box(contentAlignment = Alignment.BottomEnd) {
         AsyncImage(
             model = photoUrl,
@@ -306,6 +365,12 @@ fun ProfilePicture(photoUrl: String?, onUpdate: () -> Unit) {
             elevation = FloatingActionButtonDefaults.elevation(4.dp)
         ) {
             Icon(Icons.Default.CameraAlt, "Change profile picture")
+        }
+    }
+    if (!photoUrl.isNullOrBlank()) {
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onRemove) {
+            Text("Remove Photo", color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -331,43 +396,5 @@ fun ProfileInfoItem(icon: ImageVector, title: String, value: String?, onClick: (
             )
         },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
-    )
-}
-
-@Composable
-fun EditDialog(
-    title: String,
-    initialValue: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-    keyboardType: KeyboardType = KeyboardType.Text
-) {
-    var text by remember { mutableStateOf(initialValue) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = keyboardType,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { onSave(text) })
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onSave(text) }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
     )
 }

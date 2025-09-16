@@ -1,4 +1,4 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,10 +98,18 @@ fun AuthScreen(
                             phoneNumber = phoneNumber,
                             onPhoneNumberChange = { phoneNumber = it },
                             error = null,
-                            onSendOtp = { phone -> authViewModel.sendOtp(phone, context.findActivity()) }
+                            onSendOtp = { phone ->
+                                authViewModel.sendOtp(
+                                    phone,
+                                    context.findActivity()
+                                )
+                            }
                         )
                     } else {
-                        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                        Box(
+                            modifier = Modifier.fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        )
                     }
                 }
 
@@ -111,18 +119,34 @@ fun AuthScreen(
                         phoneNumber = phoneNumber,
                         onPhoneNumberChange = { phoneNumber = it },
                         error = if (backgroundState is AuthState.AuthError) backgroundState.message else null,
-                        onSendOtp = { phone -> authViewModel.sendOtp(phone, context.findActivity()) }
+                        onSendOtp = { phone ->
+                            authViewModel.sendOtp(
+                                phone,
+                                context.findActivity()
+                            )
+                        }
                     )
                 }
 
                 is AuthState.AwaitingOtp -> { // Now only handles one state
                     OtpScreen(
                         state = backgroundState,
-                        onVerifyOtp = { verificationId, otp -> authViewModel.verifyOtp(verificationId, otp) },
-                        onResendOtp = { phone, token -> authViewModel.sendOtp(phone, context.findActivity(), token) },
+                        onVerifyOtp = { verificationId, otp ->
+                            authViewModel.verifyOtp(
+                                verificationId,
+                                otp
+                            )
+                        },
+                        onResendOtp = { phone, token ->
+                            authViewModel.sendOtp(
+                                phone,
+                                context.findActivity()
+                            )
+                        },
                         onChangeNumber = { authViewModel.cancelVerification() }
                     )
                 }
+
                 else -> {
                     LoadingOverlay(modifier = Modifier.fillMaxSize())
                 }
@@ -236,7 +260,7 @@ fun OtpScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(48.dp))
-        Text("Verify Phone Number", style = MaterialTheme.typography.headlineSmall)
+        Text("Verify Phone Number", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
 
         // Show the auto-verifying message
@@ -412,7 +436,7 @@ fun ResendOtpButton(
     isResending: Boolean,
     onResend: () -> Unit
 ) {
-    var timer by remember { mutableStateOf(30) }
+    var timer by remember { mutableIntStateOf(30) }
     var isTimerRunning by remember(isResending) { mutableStateOf(true) }
 
     LaunchedEffect(key1 = isTimerRunning) {

@@ -1,14 +1,12 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
-import android.view.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.*
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,7 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ozonic.offnbuy.di.AppModule
 import com.ozonic.offnbuy.presentation.navigation.BottomNavBar
-import com.ozonic.offnbuy.presentation.ui.LocalSnackbarHostState
+import com.ozonic.offnbuy.ui.LocalSnackbarHostState
 import com.ozonic.offnbuy.presentation.viewmodel.MainViewModel
 import com.ozonic.offnbuy.presentation.viewmodel.MainViewModelFactory
 

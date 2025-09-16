@@ -16,8 +16,10 @@ class SharedPrefManager(context: Context) {
     companion object {
         const val KEY_DEAL_IDS = "seen_deal_ids"
         const val HAS_ASKED_FOR_NOTIFICATIONS = "has_asked_for_notifications"
+        const val HAS_SEEN_DISCLAIMERS = "has_seen_disclaimers"
         const val DARK_MODE = "dark_mode"
         const val DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_INSTALL_REFERRER = "install_referrer_id"
     }
 
     private fun <T> SharedPreferences.asFlow(
@@ -35,8 +37,6 @@ class SharedPrefManager(context: Context) {
         // Unregister the listener when the flow is closed
         awaitClose { unregisterOnSharedPreferenceChangeListener(listener) }
     }
-
-    // --- Reactive Flows for ViewModel ---
 
     val seenDealIdsFlow: Flow<Set<String>> = sharedPreferences.asFlow(KEY_DEAL_IDS) {
         getStringSet(it, emptySet()) ?: emptySet()
@@ -86,6 +86,14 @@ class SharedPrefManager(context: Context) {
         sharedPreferences.edit { putBoolean(HAS_ASKED_FOR_NOTIFICATIONS, hasAsked) }
     }
 
+    fun hasSeenDisclaimers(): Boolean {
+        return sharedPreferences.getBoolean(HAS_SEEN_DISCLAIMERS, false)
+    }
+
+    fun setHasSeenDisclaimers(hasSeen: Boolean) {
+        sharedPreferences.edit { putBoolean(HAS_SEEN_DISCLAIMERS, hasSeen) }
+    }
+
     fun getDarkMode(): Boolean {
         return sharedPreferences.getBoolean(DARK_MODE, false)
     }
@@ -106,5 +114,20 @@ class SharedPrefManager(context: Context) {
         val currentIds = getSeenDealsIds().toMutableSet()
         currentIds.addAll(dealIds)
         sharedPreferences.edit { putStringSet(KEY_DEAL_IDS, currentIds) }
+    }
+
+    fun saveInstallReferrer(referrerId: String) {
+        // Save the referrer ID. We only want to do this once.
+        if (getInstallReferrer().isBlank()) {
+            sharedPreferences.edit { putString(KEY_INSTALL_REFERRER, referrerId) }
+        }
+    }
+
+    fun getInstallReferrer(): String {
+        return sharedPreferences.getString(KEY_INSTALL_REFERRER, "") ?: ""
+    }
+
+    fun clearInstallReferrer() {
+        sharedPreferences.edit { remove(KEY_INSTALL_REFERRER) }
     }
 }

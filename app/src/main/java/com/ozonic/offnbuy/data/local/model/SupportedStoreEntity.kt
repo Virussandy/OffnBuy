@@ -14,7 +14,8 @@ import com.ozonic.offnbuy.domain.model.SupportedStore
 data class SupportedStoreEntity(
     @PrimaryKey
     val name: String = "", // Added default value
-    val logoUrl: String = "" // Added default value
+    val logoUrl: String = "", // Added default value
+    val description: String = ""
 ) {
     /**
      * Converts this entity to a [SupportedStore] domain model.
@@ -24,7 +25,8 @@ data class SupportedStoreEntity(
     fun toDomainModel(): SupportedStore {
         return SupportedStore(
             name = name,
-            logoUrl = logoUrl
+            logoUrl = logoUrl,
+            description = description
         )
     }
 }

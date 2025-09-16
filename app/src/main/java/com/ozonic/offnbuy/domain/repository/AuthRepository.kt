@@ -18,9 +18,9 @@ interface AuthRepository {
     // Now returns the new User object and the old anonymous UID
     suspend fun signInWithPhoneAuthCredential(credential: PhoneAuthCredential): User
     suspend fun signOut()
-    suspend fun refreshUser()
     suspend fun updateDisplayName(displayName: String)
     suspend fun updateProfilePicture(uri: Uri)
+    suspend fun removeProfilePicture()
     suspend fun verifyBeforeUpdateEmail(email: String)
     suspend fun updatePhoneNumber(credential: PhoneAuthCredential)
 }

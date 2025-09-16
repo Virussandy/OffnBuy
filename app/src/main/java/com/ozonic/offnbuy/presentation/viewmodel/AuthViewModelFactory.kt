@@ -1,17 +1,23 @@
 package com.ozonic.offnbuy.presentation.viewmodel
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.ozonic.offnbuy.di.DataModule
+import com.ozonic.offnbuy.domain.repository.AuthRepository
+import com.ozonic.offnbuy.domain.repository.UserDataRepository
+import com.ozonic.offnbuy.util.SharedPrefManager
 
 @Suppress("UNCHECKED_CAST")
-class AuthViewModelFactory(private val context: Context) : ViewModelProvider.Factory {
+class AuthViewModelFactory(
+    private val authRepository: AuthRepository,
+    private val userDataRepository: UserDataRepository,
+    private val sharedPrefManager: SharedPrefManager
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(AuthViewModel::class.java)) {
             return AuthViewModel(
-                authRepository = DataModule.provideAuthRepository(),
-                userDataRepository = DataModule.provideUserDataRepository(context)
+                authRepository = authRepository,
+                userDataRepository = userDataRepository,
+                sharedPrefManager = sharedPrefManager
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

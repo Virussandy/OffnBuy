@@ -2,7 +2,6 @@ package com.ozonic.offnbuy.di
 
 import android.app.Application
 import android.content.Context
-import com.ozonic.offnbuy.data.local.AppDatabase
 import com.ozonic.offnbuy.data.repository.AuthRepositoryImpl
 import com.ozonic.offnbuy.data.repository.DealsRepositoryImpl
 import com.ozonic.offnbuy.data.repository.LinkRepositoryImpl
@@ -17,8 +16,6 @@ import com.ozonic.offnbuy.domain.repository.NotificationRepository
 import com.ozonic.offnbuy.domain.repository.SearchRepository
 import com.ozonic.offnbuy.domain.repository.SupportedStoreRepository
 import com.ozonic.offnbuy.domain.repository.UserDataRepository
-import com.ozonic.offnbuy.util.NetworkConnectivityObserver
-import com.ozonic.offnbuy.util.SharedPrefManager
 
 /**
  * Provides dependencies related to the data layer, such as repositories.
@@ -28,7 +25,6 @@ object DataModule {
     /**
      * Provides an implementation of the [AuthRepository].
      *
-     * @param context The application context.
      * @return An instance of [AuthRepository].
      */
     fun provideAuthRepository(): AuthRepository {
@@ -54,8 +50,8 @@ object DataModule {
      *
      * @return An instance of [LinkRepository].
      */
-    fun provideLinkRepository(context: Context): LinkRepository { // Modify signature
-        return LinkRepositoryImpl(AppModule.provideNetworkConnectivityObserver(context)) // Pass observer
+    fun provideLinkRepository(context: Context): LinkRepository {
+        return LinkRepositoryImpl(AppModule.provideNetworkConnectivityObserver(context))
     }
 
     /**
@@ -76,11 +72,10 @@ object DataModule {
 
     /**
      * Provides an implementation of the [SearchRepository].
-     *
-     * @return An instance of [SearchRepository].
      */
-    fun provideSearchRepository(): SearchRepository {
-        return SearchRepositoryImpl()
+    fun provideSearchRepository(context: Context): SearchRepository {
+        val database = AppModule.provideDatabase(context)
+        return SearchRepositoryImpl(database.recentSearchDao())
     }
 
     /**
@@ -103,8 +98,6 @@ object DataModule {
     fun provideUserDataRepository(context: Context): UserDataRepository {
         val database = AppModule.provideDatabase(context)
         return UserDataRepositoryImpl(
-            database.favoriteDealDao(),
-            database.generatedLinkDao(),
             database.userProfileDao()
         )
     }

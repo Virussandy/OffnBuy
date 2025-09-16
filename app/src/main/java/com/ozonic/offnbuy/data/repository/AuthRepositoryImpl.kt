@@ -2,8 +2,12 @@ package com.ozonic.offnbuy.data.repository
 
 import android.app.Activity
 import android.net.Uri
-import com.google.firebase.auth.*
-import com.google.firebase.firestore.FieldValue
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import com.ozonic.offnbuy.domain.model.User
@@ -61,10 +65,6 @@ class AuthRepositoryImpl : AuthRepository {
         return mapFirebaseUser(result.user) ?: throw IllegalStateException("Sign-in failed to return a user.")
     }
 
-    override suspend fun refreshUser() {
-        auth.currentUser?.reload()?.await()
-    }
-
     override suspend fun signOut() {
         auth.signOut()
     }
@@ -84,6 +84,21 @@ class AuthRepositoryImpl : AuthRepository {
         val profileUpdates = UserProfileChangeRequest.Builder().setPhotoUri(downloadUrl).build()
         user.updateProfile(profileUpdates).await()
         db.collection("users").document(user.uid).update("profilePic", downloadUrl.toString()).await()
+    }
+
+    override suspend fun removeProfilePicture() {
+        val user = auth.currentUser ?: return
+        try {
+            val storageRef = storage.reference.child("profile_pictures/${user.uid}")
+            storageRef.delete().await()
+        } catch (e: Exception) {
+            println("Info: Could not delete profile picture from storage: ${e.message}")
+        }
+
+        val profileUpdates = UserProfileChangeRequest.Builder().setPhotoUri(null).build()
+        user.updateProfile(profileUpdates).await()
+
+        db.collection("users").document(user.uid).update("profilePic", null).await()
     }
 
     override suspend fun verifyBeforeUpdateEmail(email: String) {

@@ -1,5 +1,7 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -58,53 +60,74 @@ fun ContentScreen(navController: NavController, contentType: ContentType) {
         showBottomNav = false,
         topBar = {
             TopAppBar(
-                title = when(contentType){
+                title = when (contentType) {
                     ContentType.TermsAndConditions -> {
                         {
-                            Text("Terms and Conditions",
+                            Text(
+                                "Terms and Conditions",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,)
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
+
                     ContentType.PrivacyPolicy -> {
                         {
-                            Text("Privacy Policy",
+                            Text(
+                                "Privacy Policy",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,)
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
+
                     ContentType.HelpAndSupport -> {
-                        { Text("Help & Support",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,) }
+                        {
+                            Text(
+                                "Help & Support",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
                     IconButton(
                         onClick = { navController.popBackStack() }
                     ) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = null
+                        )
                     }
                 }
             )
         }
-    ) {
-        paddingValues ->
+    ) { paddingValues ->
         when (contentType) {
-            ContentType.TermsAndConditions -> WebViewScreen(url = "https://offnbuy.netlify.app/#/terms",
-                modifier = Modifier.padding(paddingValues))
+            ContentType.TermsAndConditions -> WebViewScreen(
+                url = "https://offnbuy.netlify.app/#/terms",
+                modifier = Modifier.padding(paddingValues)
+            )
+
             ContentType.PrivacyPolicy -> WebViewScreen(
                 url = "https://offnbuy.netlify.app/#/privacy",
                 modifier = Modifier.padding(paddingValues)
             )
-            ContentType.HelpAndSupport -> HelpAndSupportScreen(modifier = Modifier.padding(paddingValues))
+
+            ContentType.HelpAndSupport -> HelpAndSupportScreen(
+                modifier = Modifier.padding(
+                    paddingValues
+                )
+            )
         }
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebViewScreen(url: String, modifier: Modifier) {
     var isLoading by remember { mutableStateOf(true) }
@@ -138,6 +161,30 @@ fun WebViewScreen(url: String, modifier: Modifier) {
     }
 }
 
+// ✅ NEW COMPOSABLE FOR THE DISCLOSURE
+@Composable
+fun AffiliateDisclosureCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Affiliate Link Disclosure",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Text(
+                "To help keep OffnBuy free, we use affiliate links. When you click on a deal and make a purchase, we may earn a small commission from the retailer at no extra cost to you. This helps us cover server costs and continue finding the best deals for you. Thank you for your support!",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+
 @Composable
 fun HelpAndSupportScreen(modifier: Modifier) {
     val context = LocalContext.current
@@ -167,12 +214,28 @@ fun HelpAndSupportScreen(modifier: Modifier) {
                 }
             }
         }
+
+        item {
+            AffiliateDisclosureCard()
+        }
+
         item {
             Text(
                 "Frequently Asked Questions",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
+        item {
+            FaqItem(
+                question = "How does the Wallet & Cashback work?",
+                answer = "1. After purchasing through a deal link, submit your Order ID in the Wallet. The status will initially be 'Submitted'.\n\n" +
+                        "2. Our team will verify your submission. If it's valid, the status will change to 'Pending'. If we need more information (like a screenshot of the order), we will contact you. If the submission is not valid, it will be marked as 'Cancelled'.\n\n" +
+                        "3. The 'Pending' status lasts for the retailer's return period (typically 30-60 days). Once the retailer confirms the sale is final, your cashback will move to your 'Available Balance'.\n\n" +
+                        "4. You can withdraw your available balance to your UPI once it reaches the minimum of ₹100. Withdrawals are processed within 3-5 business days.\n\n" +
+                        "Note: Cashback is calculated on the product's price before taxes (like GST) and other fees."
             )
         }
         item {
@@ -301,7 +364,7 @@ private fun reportBugByEmail(context: Context) {
     }
     try {
         context.startActivity(Intent.createChooser(intent, "Send Bug Report via..."))
-    } catch (e: android.content.ActivityNotFoundException) {
+    } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No email app found.", Toast.LENGTH_SHORT).show()
     }
 }
@@ -315,7 +378,7 @@ private fun sendSupportEmail(context: Context) {
     }
     try {
         context.startActivity(Intent.createChooser(intent, "Send Support Email via..."))
-    } catch (e: android.content.ActivityNotFoundException) {
+    } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No email app found.", Toast.LENGTH_SHORT).show()
     }
 }

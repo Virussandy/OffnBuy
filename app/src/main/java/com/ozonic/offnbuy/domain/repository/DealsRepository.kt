@@ -54,4 +54,8 @@ interface DealsRepository {
      * @return A [ListenerRegistration] that can be used to remove the listener when it's no longer needed.
      */
     fun listenForNewDeals(latestDealTimestamp: String, onNewDeal: (Deal) -> Unit): ListenerRegistration?
+
+    suspend fun getNewDealsCount(since: String): Int
+    suspend fun getLatestDeal(): Deal?
+    suspend fun clearAllDeals()
 }

@@ -1,7 +1,7 @@
 package com.ozonic.offnbuy.data.repository
 
-import android.app.Application
 import android.Manifest
+import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
 import android.provider.Settings
@@ -16,8 +16,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.ozonic.offnbuy.AppState
 import com.ozonic.offnbuy.MainActivity
 import com.ozonic.offnbuy.data.local.dao.NotifiedDealDao
-import com.ozonic.offnbuy.data.local.model.NotifiedDealEntity
 import com.ozonic.offnbuy.data.local.model.DealEntity
+import com.ozonic.offnbuy.data.local.model.NotifiedDealEntity
 import com.ozonic.offnbuy.domain.model.NotifiedDeal
 import com.ozonic.offnbuy.domain.repository.NotificationRepository
 import com.ozonic.offnbuy.util.NetworkConnectivityObserver
@@ -25,8 +25,8 @@ import com.ozonic.offnbuy.util.SharedPrefManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -45,8 +45,16 @@ class NotificationRepositoryImpl(
     private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun getNotifiedDealsStream(): Flow<List<NotifiedDeal>> {
-        return notifiedDealDao.getAllNotifications().map { list ->
-            list.map { it.toDomainModel() }
+        // Combine the data from the database with the "seen" status from SharedPreferences
+        return combine(
+            notifiedDealDao.getAllNotifications(),
+            sharedPrefManager.seenDealIdsFlow
+        ) { entities, seenIds ->
+            entities.map { entity ->
+                // Create the domain model, overriding the `isSeen` flag
+                // with the more reliable status from SharedPreferences.
+                entity.toDomainModel().copy(isSeen = seenIds.contains(entity.deal_id))
+            }
         }
     }
 
@@ -122,14 +130,13 @@ class NotificationRepositoryImpl(
         )
 
         val builder = NotificationCompat.Builder(context, "good_deals_channel")
-            .setSmallIcon(com.ozonic.offnbuy.R.drawable.ic_app_icon)
+            .setSmallIcon(com.ozonic.offnbuy.R.drawable.icon)
             .setContentTitle("🔥 ${deal.title?.take(30)}")
             .setContentText("Now only ₹${deal.price} (${deal.discount})")
             .setPriority(NotificationCompat.PRIORITY_HIGH) // Use HIGH or MAX priority
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setSound(Settings.System.DEFAULT_NOTIFICATION_URI)
-            .setFullScreenIntent(pendingIntent, true) // ✅ ADD THIS LINE to wake the screen
 
         NotificationManagerCompat.from(context).notify(deal.deal_id.hashCode(), builder.build())
     }

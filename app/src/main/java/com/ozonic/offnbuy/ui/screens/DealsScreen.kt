@@ -1,15 +1,38 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.*
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,19 +44,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.ozonic.offnbuy.di.ViewModelModule
-import com.ozonic.offnbuy.presentation.viewmodel.DealsViewModel
-import com.ozonic.offnbuy.presentation.viewmodel.DealsViewModelFactory
-import com.ozonic.offnbuy.ui.screens.DealCard
 import com.ozonic.offnbuy.R
+import com.ozonic.offnbuy.di.AppModule
+import com.ozonic.offnbuy.presentation.viewmodel.DealsViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewModel()) {
+fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewModel(), gridState: LazyGridState) {
     val context = LocalContext.current
 
     val deals by viewModel.deals.collectAsState()
@@ -42,11 +62,13 @@ fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewMo
     val hasMoreItems by viewModel.hasMoreItems.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val newAvailable by viewModel.newDealAvailable.collectAsState()
-    val refreshCount by viewModel.refreshCount.collectAsState()
+    val refreshAvailable by viewModel.refreshAvailable.collectAsState()
 
-    val gridState = rememberLazyGridState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val isFabVisible = remember { mutableStateOf(true) }
+    val sharedPrefManager = AppModule.provideSharedPrefManager(context)
+    val isDisclaimerVisible = remember { mutableStateOf(sharedPrefManager.hasSeenDisclaimers()) }
+//    var loaded by remember { mutableStateOf(false) }
 
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
@@ -58,8 +80,17 @@ fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewMo
         }
     }
 
-    LaunchedEffect(refreshCount) {
-        if (refreshCount > 0) gridState.animateScrollToItem(0)
+//    LaunchedEffect(Unit) {
+//        delay(1000)
+//        loaded = true
+//    }
+
+    LaunchedEffect(refreshAvailable) {
+        if (refreshAvailable) {
+            gridState.animateScrollToItem(0)
+            viewModel.resetRefreshAvailable()
+        }
+
     }
 
     AppScaffold(
@@ -87,10 +118,20 @@ fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewMo
                             start = 8.dp, end = 4.dp, top = 16.dp, bottom = 16.dp
                         ),
                     )
-                })
+                },
+//                actions = {
+//                    IconButton(onClick = { isDisclaimerVisible.value = !isDisclaimerVisible.value }) {
+//                        Icon(
+//                            imageVector = Icons.Outlined.Info,
+//                            contentDescription = "Info",
+//                            tint = MaterialTheme.colorScheme.primary
+//                        )
+//                    }
+//                }
+            )
         },
         floatingActionButton = {
-            if (newAvailable) {
+            if (newAvailable && !isInitialLoad) {
                 ExtendedFloatingActionButton(
                     expanded = isFabVisible.value,
                     onClick = { viewModel.refreshDeals() },
@@ -106,10 +147,6 @@ fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewMo
             // Screen content remains the same...
             if (isInitialLoad && deals.isEmpty()) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-            } else if (deals.isEmpty() && !isLoading && !isInitialLoad && !isRefreshing) {
-                Box(
-                    Modifier.fillMaxSize(), Alignment.Center
-                ) { Text("No Deals Found, Pull Down to Refresh") }
             } else {
                 LazyVerticalGrid(
                     state = gridState,
@@ -121,9 +158,17 @@ fun DealsScreen(navController: NavController, viewModel: DealsViewModel = viewMo
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
                 ) {
+                    item(span = { GridItemSpan(2) }) {
+                        if (!isDisclaimerVisible.value) {
+                            Disclaimer(onClick = {sharedPrefManager.setHasSeenDisclaimers(true)
+                                isDisclaimerVisible.value = !isDisclaimerVisible.value
+                            })
+                        }
+                    }
+
                     itemsIndexed(
                         deals, key = { _, d -> "${d.deal_id}_${d.posted_on}" }) { index, deal ->
-                        DealCard(deal = deal, onClick = { goToStore(deal.url, context) })
+                        DealCard(deal = deal, onClick = { goToStore(deal.redirectUrl, context) })
                         if (index >= deals.size - 12 && hasMoreItems && !isLoading) {
                             LaunchedEffect(index) { viewModel.loadMoreDeals() }
                         }

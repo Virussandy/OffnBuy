@@ -1,5 +1,6 @@
 package com.ozonic.offnbuy.data.repository
 
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -38,11 +39,11 @@ class DealsRepositoryImpl(
         }
         var query = db.collection("deals")
             .orderBy("posted_on", Query.Direction.DESCENDING)
-            .limit(20)
+//            .limit(20)
         if (lastVisible != null) {
             query = query.startAfter(lastVisible)
         }
-        val snapshot = query.get().await()
+        val snapshot = query.limit(20).get().await()
         val deals = snapshot.toObjects(DealEntity::class.java)
         if (deals.isNotEmpty()) {
             dealDao.insertAll(deals)
@@ -63,11 +64,21 @@ class DealsRepositoryImpl(
         if (!connectivityObserver.observe().first()) {
             return@withContext
         }
-        val query = db.collection("deals")
+
+        val latestDeal = dealDao.getLatestDeal()
+        var query: Query = db.collection("deals")
             .orderBy("posted_on", Query.Direction.DESCENDING)
-            .limit(20)
+
+        // If we have a latest deal, fetch only deals newer than it.
+        if (latestDeal?.posted_on != null) {
+            query = query.whereGreaterThan("posted_on", latestDeal.posted_on)
+        }
+
+        // This fetches ALL newer documents to prevent data gaps.
+        // The ViewModel's logic prevents this from being called if the user has been away for too long.
         val snapshot = query.get().await()
         val deals = snapshot.toObjects(DealEntity::class.java)
+
         if (deals.isNotEmpty()) {
             dealDao.insertAll(deals)
             dealDao.deleteOldestIfExceedsLimit()
@@ -91,5 +102,31 @@ class DealsRepositoryImpl(
                     }
                 }
             }
+    }
+
+    override suspend fun getNewDealsCount(since: String): Int = withContext(ioDispatcher) {
+        if (!connectivityObserver.observe().first()) {
+            return@withContext 0
+        }
+        try {
+            val query = db.collection("deals")
+                .whereGreaterThan("posted_on", since)
+
+            // Use an aggregation query to efficiently get the count from Firestore
+            val countQuery = query.count()
+            val snapshot = countQuery.get(AggregateSource.SERVER).await()
+            return@withContext snapshot.count.toInt()
+        } catch (e: Exception) {
+            // Handle exceptions, e.g., permissions issues
+            return@withContext 0
+        }
+    }
+
+    override suspend fun getLatestDeal(): Deal? = withContext(ioDispatcher) {
+        dealDao.getLatestDeal()?.toDomainModel()
+    }
+
+    override suspend fun clearAllDeals() {
+        dealDao.clearAll()
     }
 }

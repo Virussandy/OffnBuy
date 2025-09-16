@@ -1,20 +1,30 @@
 package com.ozonic.offnbuy.presentation.viewmodel
 
 import android.app.Activity
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseException
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.analytics.analytics
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthProvider
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import com.ozonic.offnbuy.domain.model.User
 import com.ozonic.offnbuy.domain.model.UserProfile
 import com.ozonic.offnbuy.domain.repository.AuthRepository
 import com.ozonic.offnbuy.domain.repository.UserDataRepository
-import kotlinx.coroutines.flow.*
+import com.ozonic.offnbuy.util.SharedPrefManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -63,7 +73,8 @@ data class ProfileState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val userDataRepository: UserDataRepository
+    private val userDataRepository: UserDataRepository,
+    private val sharedPrefManager: SharedPrefManager
 ) : ViewModel() {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Initializing)
@@ -84,6 +95,18 @@ class AuthViewModel(
         user?.uid?.let { userDataRepository.getUserProfile(it) } ?: flowOf(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /**
+     * This is what other parts of the app should use to know if a user is logged in.
+     */
+    val authStatus: StateFlow<AuthState> = authRepository.getAuthStateStream()
+        .map { user ->
+            if (user != null) AuthState.Authenticated(user) else AuthState.Unauthenticated
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = AuthState.Initializing
+        )
+
 
     init {
         // Observe the user and update the AuthState accordingly
@@ -92,6 +115,65 @@ class AuthViewModel(
                 _authState.value = if (user != null) AuthState.Authenticated(user) else AuthState.Unauthenticated
             }
         }
+    }
+
+    private fun signInWithCredential(credential: PhoneAuthCredential) {
+        viewModelScope.launch {
+            try {
+                userDataRepository.clearAllLocalUserData()
+                val newUser = authRepository.signInWithPhoneAuthCredential(credential)
+
+                Firebase.analytics.setUserId(newUser.uid)
+                Firebase.analytics.setUserProperty("sign_up_method", "phone")
+
+                val referrerId = sharedPrefManager.getInstallReferrer()
+                userDataRepository.createUserProfile(newUser, referrerId)
+
+                if (referrerId.isNotBlank()) {
+                    sharedPrefManager.clearInstallReferrer()
+                }
+
+                userDataRepository.fetchAndCacheUserProfile(newUser.uid)
+                updateUserFcmToken()
+
+                _authState.value = AuthState.AuthSuccess
+            } catch (e: Exception) {
+                _authState.value = AuthState.AuthError(e.localizedMessage ?: "Authentication failed.")
+            }
+        }
+    }
+
+    fun sendOtp(phoneNumber: String, activity: Activity) {
+        _authState.value = AuthState.Loading
+        lastPhoneNumber = phoneNumber
+
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            // **FIXED LOGIC HERE**
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                val otp = credential.smsCode
+                val currentState = _authState.value
+
+                if (otp != null && currentState is AuthState.AwaitingOtp) {
+                    _authState.value = currentState.copy(autoVerifiedOtp = otp)
+                } else {
+                    signInWithCredential(credential) // Directly call the correct function
+                }
+            }
+            override fun onVerificationFailed(e: FirebaseException) {
+                _authState.value = AuthState.AuthError(e.localizedMessage ?: "Verification failed.")
+            }
+
+            override fun onCodeSent(verificationId: String, newToken: PhoneAuthProvider.ForceResendingToken) {
+                phoneVerificationId = verificationId
+                resendToken = newToken
+                _authState.value = AuthState.AwaitingOtp(
+                    verificationId = verificationId,
+                    phoneNumber = phoneNumber,
+                    resendToken = newToken
+                )
+            }
+        }
+        authRepository.startPhoneNumberVerification(phoneNumber, activity, callbacks)
     }
 
     fun updateDisplayName(name: String) {
@@ -113,6 +195,18 @@ class AuthViewModel(
             _profileState.value = ProfileState(isLoading = true)
             try {
                 authRepository.updateProfilePicture(uri)
+                _profileState.value = ProfileState(isUpdateSuccessful = true)
+            } catch (e: Exception) {
+                _profileState.value = ProfileState(error = e.localizedMessage)
+            }
+        }
+    }
+
+    fun removeProfilePicture() {
+        viewModelScope.launch {
+            _profileState.value = ProfileState(isLoading = true)
+            try {
+                authRepository.removeProfilePicture()
                 _profileState.value = ProfileState(isUpdateSuccessful = true)
             } catch (e: Exception) {
                 _profileState.value = ProfileState(error = e.localizedMessage)
@@ -144,43 +238,6 @@ class AuthViewModel(
         }
     }
 
-
-    fun sendOtp(phoneNumber: String, activity: Activity, token: PhoneAuthProvider.ForceResendingToken? = null) {
-        _authState.value = AuthState.Loading
-        lastPhoneNumber = phoneNumber
-
-        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                val otp = credential.smsCode
-                val currentState = _authState.value
-
-                // Check if we are in the AwaitingOtp state and have a code
-                if (otp != null && currentState is AuthState.AwaitingOtp) {
-                    // Update the existing state with the auto-retrieved code
-                    _authState.value = currentState.copy(autoVerifiedOtp = otp)
-                } else {
-                    // Fallback to direct sign-in if we aren't on the OTP screen
-                    signInWithCredential(credential)
-                }
-            }
-            override fun onVerificationFailed(e: FirebaseException) {
-                _authState.value = AuthState.AuthError(e.localizedMessage ?: "Verification failed.")
-            }
-
-            override fun onCodeSent(verificationId: String, newToken: PhoneAuthProvider.ForceResendingToken) {
-                phoneVerificationId = verificationId
-                resendToken = newToken
-                _authState.value = AuthState.AwaitingOtp(
-                    verificationId = verificationId,
-                    phoneNumber = phoneNumber,
-                    resendToken = newToken
-                )
-            }
-        }
-
-        authRepository.startPhoneNumberVerification(phoneNumber, activity, callbacks)
-    }
-
     fun verifyOtp(verificationId: String, otp: String) {
         _authState.value = AuthState.AwaitingOtp(
             verificationId = verificationId,
@@ -203,16 +260,20 @@ class AuthViewModel(
     /**
      * Central function to handle the final sign-in and data migration.
      */
-    private fun signInWithCredential(credential: PhoneAuthCredential) {
+    private fun signInWithCredential(credential: PhoneAuthCredential, context: Context) {
         viewModelScope.launch {
             try {
                 userDataRepository.clearAllLocalUserData()
                 val newUser = authRepository.signInWithPhoneAuthCredential(credential)
 
+                Firebase.analytics.setUserId(newUser.uid)
+                // You can set custom properties to segment users later
+                Firebase.analytics.setUserProperty("sign_up_method", "phone")
+
                 // ADD THIS LINE: Proactively fetch the profile
                 userDataRepository.fetchAndCacheUserProfile(newUser.uid)
 
-                createUserProfileIfNeeded(newUser)
+                updateUserFcmToken()
 
                 _authState.value = AuthState.AuthSuccess
             } catch (e: Exception) {
@@ -221,30 +282,37 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * This is the new function. It should be called after a user successfully logs in.
+     */
+    private fun updateUserFcmToken() {
+        viewModelScope.launch {
+            val user = currentUser.value ?: return@launch
+            if (user.isAnonymous) return@launch // Don't save tokens for anonymous users
+
+            try {
+                // 1. Get the current FCM token for this device
+                val token = FirebaseMessaging.getInstance().token.await()
+
+                // 2. Save the token to the user's document in Firestore
+                FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                    .update("fcmToken", token)
+                    .await()
+
+                println("FCM token updated for user: ${user.uid}")
+            } catch (e: Exception) {
+                // Handle exceptions, e.g., if the user doesn't have Google Play Services
+                println("Error updating FCM token: ${e.message}")
+            }
+        }
+    }
+
+
     // --- Your existing profile management functions remain unchanged ---
     fun signOut() {
         viewModelScope.launch {
             authRepository.signOut()
             userDataRepository.clearAllLocalUserData()
-        }
-    }
-
-    /**
-     * Creates the user profile document in Firestore if it doesn't already exist.
-     * This is called AFTER a successful sign-in to avoid race conditions.
-     */
-    private suspend fun createUserProfileIfNeeded(user: User) {
-        val userDocRef = FirebaseFirestore.getInstance().collection("users").document(user.uid)
-        if (!userDocRef.get().await().exists()) {
-            val profileData = mapOf(
-                "uid" to user.uid,
-                "name" to (user.displayName ?: "User"),
-                "profilePic" to user.photoUrl?.toString(),
-                "email" to user.email,
-                "phone" to user.phoneNumber,
-                "createdAt" to FieldValue.serverTimestamp()
-            )
-            userDocRef.set(profileData).await()
         }
     }
 

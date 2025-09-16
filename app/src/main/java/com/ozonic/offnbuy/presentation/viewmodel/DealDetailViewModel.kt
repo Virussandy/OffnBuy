@@ -1,7 +1,6 @@
 package com.ozonic.offnbuy.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ozonic.offnbuy.domain.model.Deal
 import com.ozonic.offnbuy.domain.repository.DealsRepository

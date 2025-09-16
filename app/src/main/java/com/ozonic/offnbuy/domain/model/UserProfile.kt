@@ -1,5 +1,7 @@
 package com.ozonic.offnbuy.domain.model
 
+import java.util.Date
+
 /**
  * Represents a user profile in the domain layer.
  *
@@ -10,9 +12,13 @@ package com.ozonic.offnbuy.domain.model
  * @property profilePic The URL of the user's profile picture.
  */
 data class UserProfile(
-    val uid: String,
-    val name: String?,
-    val email: String?,
-    val phone: String?,
-    val profilePic: String?
+    val uid: String? = null,
+    val name: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val profilePic: String? = null,
+    val createdAt: Date? = null,
+    val fcmToken: String? = null,
+    val hasPendingWithdrawal: Boolean? = null,
+    val referralCount: Int? = null
 )

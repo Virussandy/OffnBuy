@@ -1,14 +1,17 @@
 package com.ozonic.offnbuy.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import com.ozonic.offnbuy.domain.model.Deal
 import com.ozonic.offnbuy.domain.usecase.GetDealsUseCase
+import com.ozonic.offnbuy.util.SharedPrefManager
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -16,7 +19,10 @@ import kotlinx.coroutines.launch
  * This ViewModel handles fetching, displaying, and refreshing the list of deals.
  * It also listens for new deals in real-time to notify the user.
  */
-class DealsViewModel(private val getDealsUseCase: GetDealsUseCase) : ViewModel() {
+class DealsViewModel(
+    private val getDealsUseCase: GetDealsUseCase,
+    private val sharedPrefManager: SharedPrefManager
+) : ViewModel() {
 
     // Main state flows for the UI
     private val _deals = MutableStateFlow<List<Deal>>(emptyList())
@@ -38,29 +44,46 @@ class DealsViewModel(private val getDealsUseCase: GetDealsUseCase) : ViewModel()
     private val _newDealAvailable = MutableStateFlow(false)
     val newDealAvailable: StateFlow<Boolean> = _newDealAvailable
 
-    private val _refreshCount = MutableStateFlow(0)
-    val refreshCount: StateFlow<Int> = _refreshCount
+    private val _refreshAvailable = MutableStateFlow(false)
+    val refreshAvailable: StateFlow<Boolean> = _refreshAvailable
 
     // Internal state for pagination and listeners
     private var lastVisible: DocumentSnapshot? = null
     private var newDealsListener: ListenerRegistration? = null
 
     init {
-        // Initial data load
-        loadMoreDeals(isInitial = true)
+        viewModelScope.launch {
+            _isInitialLoad.value = true
+            // Check the initial state of the local database
+            val initialDeals = getDealsUseCase.execute().first()
+            if (initialDeals.isEmpty()) {
+                // If the database is empty (e.g., first launch), fetch the first page of deals.
+                try {
+                    val next = getDealsUseCase.sync(null)
+                    lastVisible = next
+                    _hasMoreItems.value = next != null
+                } catch (e: Exception) {
+                    // Handle potential network errors
+                }
+            }
+            _isInitialLoad.value = false
+        }
 
-        // Set up the reactive data stream from the use case
+        // Observe the database for UI updates
         viewModelScope.launch {
             getDealsUseCase.execute()
-                .catch { /* Handle errors if necessary */ }
+                .catch { /* Handle errors */ }
                 .collect { dealList ->
                     _deals.value = dealList
-                    // After the first data load, start listening for new deals
-                    if (!_isInitialLoad.value) {
+                    if (dealList.isNotEmpty()) {
                         listenForNewDeals(dealList)
                     }
                 }
         }
+    }
+
+    fun resetRefreshAvailable(){
+        _refreshAvailable.value = false
     }
 
     /**
@@ -82,11 +105,9 @@ class DealsViewModel(private val getDealsUseCase: GetDealsUseCase) : ViewModel()
     /**
      * Loads the next page of deals from the remote data source.
      */
-    fun loadMoreDeals(isInitial: Boolean = false) {
+    fun loadMoreDeals() {
         if (_isLoading.value || !_hasMoreItems.value) return
-        if (!isInitial) {
-            _isLoading.value = true
-        }
+        _isLoading.value = true
         viewModelScope.launch {
             try {
                 val next = getDealsUseCase.sync(lastVisible)
@@ -95,9 +116,6 @@ class DealsViewModel(private val getDealsUseCase: GetDealsUseCase) : ViewModel()
             } catch (e: Exception) {
                 // Handle error
             } finally {
-                if (isInitial) {
-                    _isInitialLoad.value = false
-                }
                 _isLoading.value = false
             }
         }
@@ -113,14 +131,24 @@ class DealsViewModel(private val getDealsUseCase: GetDealsUseCase) : ViewModel()
         _newDealAvailable.value = false
 
         viewModelScope.launch {
-            val startTime = System.currentTimeMillis()
             try {
-                getDealsUseCase.refresh()
-                _refreshCount.value++ // Increment to trigger UI events like scrolling
+                val latestLocalDeal = getDealsUseCase.getLatestDeal()
+                val timestampToCheck = latestLocalDeal?.posted_on ?: "0"
+                val newDealsCount = getDealsUseCase.getNewDealsCount(timestampToCheck)
+
+                if (newDealsCount > 100) {
+                    getDealsUseCase.clearAllDeals()
+                    lastVisible = null
+                    val next = getDealsUseCase.sync(null)
+                    lastVisible = next
+                    _hasMoreItems.value = next != null
+                } else {
+                    getDealsUseCase.refresh()
+                }
+                _refreshAvailable.value = true
             } catch (e: Exception) {
                 // Handle error
             } finally {
-                delay(500)
                 _isRefreshing.value = false
             }
         }

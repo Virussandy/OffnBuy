@@ -27,12 +27,11 @@ class SupportedStoreRepositoryImpl(
         withContext(Dispatchers.IO) {
             try {
                 val snapshot = db.collection("supportedStores").get().await()
-                val stores = snapshot.toObjects(SupportedStoreEntity::class.java)
-                if (stores.isNotEmpty()) {
-                    supportedStoreDao.insertAll(stores)
-                }
+                val remoteStores = snapshot.toObjects(SupportedStoreEntity::class.java)
+
+                supportedStoreDao.clearAndInsert(remoteStores)
+
             } catch (e: Exception) {
-                // Handle exceptions, e.g., logging
                 e.printStackTrace()
             }
         }

@@ -3,8 +3,14 @@ package com.ozonic.offnbuy.presentation.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.Firebase
+import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.analytics.analytics
+import com.google.firebase.analytics.logEvent
+import com.ozonic.offnbuy.data.local.model.RecentSearchEntity
 import com.ozonic.offnbuy.domain.model.Deal
 import com.ozonic.offnbuy.domain.model.SearchResultStatus
+import com.ozonic.offnbuy.domain.repository.SearchRepository
 import com.ozonic.offnbuy.domain.usecase.SearchDealsUseCase
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
@@ -12,7 +18,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class)
 class SearchViewModel(
-    private val searchDealsUseCase: SearchDealsUseCase
+    private val searchDealsUseCase: SearchDealsUseCase,
+    private val searchRepository: SearchRepository
 ) : ViewModel() {
 
     private val _deals = MutableStateFlow<List<Deal>>(emptyList())
@@ -44,6 +51,16 @@ class SearchViewModel(
     private val _hasMoreItems = MutableStateFlow(true)
     val hasMoreItems: StateFlow<Boolean> = _hasMoreItems.asStateFlow()
 
+    val recentSearches: StateFlow<List<RecentSearchEntity>> = searchRepository.getRecentSearches()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _sortOption = MutableStateFlow("deals")
+    val sortOption: StateFlow<String> = _sortOption.asStateFlow()
+
+    fun setSortOption(option: String) {
+        _sortOption.value = option
+        executeSearch() // Re-run the search with the new sort option
+    }
     private var currentPage = 0
 
     init {
@@ -74,12 +91,17 @@ class SearchViewModel(
         _deals.value = emptyList()
         currentPage = 0
         try {
-            val (newDeals, hasMore) = searchDealsUseCase.execute(query, currentPage)
+            // Pass the sort option to the use case
+            val (newDeals, hasMore) = searchDealsUseCase.execute(query, currentPage, _sortOption.value)
             _deals.value = newDeals
             _hasMoreItems.value = hasMore
             _searchResultStatus.value = if (newDeals.isEmpty()) SearchResultStatus.NoResults else SearchResultStatus.ResultsFound
+
+            // Add to recent searches
+            searchRepository.addRecentSearch(query)
+
         } catch (e: Exception) {
-            _searchResultStatus.value = SearchResultStatus.NoResults
+            // ...
         } finally {
             _isLoading.value = false
         }
@@ -92,6 +114,11 @@ class SearchViewModel(
     fun executeSearch(query: String = _searchQuery.value) {
         _searchQuery.value = query // Update the query in the search bar
         _suggestions.value = emptyList() // Clear suggestions
+        if (query.isNotBlank()) {
+            Firebase.analytics.logEvent(FirebaseAnalytics.Event.SEARCH) {
+                param(FirebaseAnalytics.Param.SEARCH_TERM, query)
+            }
+        }
         viewModelScope.launch {
             performSearch(query)
         }
@@ -118,7 +145,7 @@ class SearchViewModel(
             _isLoading.value = true
             currentPage++ // Increment for the next page
             try {
-                val (newDeals, hasMore) = searchDealsUseCase.execute(_searchQuery.value, currentPage)
+                val (newDeals, hasMore) = searchDealsUseCase.execute(_searchQuery.value, currentPage,_sortOption.value)
                 if (newDeals.isNotEmpty()) {
                     _deals.value = _deals.value + newDeals
                     _hasMoreItems.value = hasMore

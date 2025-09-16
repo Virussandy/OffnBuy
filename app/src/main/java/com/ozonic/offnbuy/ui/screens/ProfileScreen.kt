@@ -1,4 +1,4 @@
-package com.ozonic.offnbuy.presentation.ui.screens
+package com.ozonic.offnbuy.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
@@ -32,11 +32,12 @@ import com.ozonic.offnbuy.R
 import com.ozonic.offnbuy.domain.model.ContentType
 import com.ozonic.offnbuy.domain.model.NavigationItem
 import com.ozonic.offnbuy.domain.model.User
-import com.ozonic.offnbuy.domain.model.UserProfile
 import com.ozonic.offnbuy.presentation.viewmodel.AuthViewModel
 import com.ozonic.offnbuy.presentation.viewmodel.SettingsViewModel
 import com.ozonic.offnbuy.util.appShare
 import androidx.compose.runtime.collectAsState
+import com.ozonic.offnbuy.domain.model.UserProfile
+import com.ozonic.offnbuy.presentation.viewmodel.AuthState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,13 +45,10 @@ fun ProfileScreen(
     navController: NavController,
     authViewModel: AuthViewModel,
     settingsViewModel: SettingsViewModel,
+    authStatus: AuthState
 ) {
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
     var showLogoutDialog by remember { mutableStateOf(false) }
-
-    val currentUser by authViewModel.currentUser.collectAsState()
-    val userProfile by authViewModel.userProfile.collectAsState()
     val settingsState by settingsViewModel.settingsState.collectAsState()
 
     if (showLogoutDialog) {
@@ -66,27 +64,55 @@ fun ProfileScreen(
     AppScaffold(
         navController = navController,
         showBottomNav = true,
-        topBar = { TopAppBar(title = { Text("Profile",style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,) }) }
+        topBar = {
+            TopAppBar(title = {
+                Text(
+                    "Profile", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            })
+        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(state = scrollState)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (currentUser?.isAnonymous == false) {
-                AuthenticatedHeader(userProfile, onEditProfileClick = {
-                    navController.navigate(NavigationItem.EditProfileScreen.route)
-                })
-            } else {
-                UnauthenticatedHeader(onLoginClick = {
-                    navController.navigate(NavigationItem.AuthScreen.route)
-                })
+            when (authStatus) {
+                is AuthState.Initializing -> {
+                    // Show a loading spinner while checking auth state
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp), // Approx height of the header
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+                is AuthState.Authenticated -> {
+                    // Once authenticated, get the detailed profile for the UI
+                    val userProfile by authViewModel.userProfile.collectAsState()
+                    if (!authStatus.user.isAnonymous) {
+                        AuthenticatedHeader(userProfile, onEditProfileClick = {
+                            navController.navigate(NavigationItem.EditProfileScreen.route)
+                        })
+                    } else {
+                        UnauthenticatedHeader(onLoginClick = {
+                            navController.navigate(NavigationItem.AuthScreen.route)
+                        })
+                    }
+                }
+                else -> { // Handles Unauthenticated and Error states
+                    UnauthenticatedHeader(onLoginClick = {
+                        navController.navigate(NavigationItem.AuthScreen.route)
+                    })
+                }
             }
 
             SettingsSection(
@@ -99,18 +125,25 @@ fun ProfileScreen(
                     }
                     context.startActivity(intent)
                 },
-                onEditProfileClick = {navController.navigate(NavigationItem.EditProfileScreen.route)},
-                isAuthenticated = currentUser?.uid != null
+                onEditProfileClick = { navController.navigate(NavigationItem.EditProfileScreen.route) },
+                // ✅ Pass the authenticated user, or null if not authenticated
+                currentUser = (authStatus as? AuthState.Authenticated)?.user,
+                goToWallet = { navController.navigate(NavigationItem.Wallet.route) }
             )
 
             AboutAndSupportSection(
                 onContentScreenClick = { route ->
                     navController.navigate(NavigationItem.ContentScreen.withArgs(route))
                 },
-                onAppShare = { appShare(context) }
+                onAppShare = {
+                    val user = (authStatus as? AuthState.Authenticated)?.user
+                    val referrerId = if (user?.isAnonymous == false) user.uid else null
+                    appShare(context, referrerId)
+                }
             )
 
-            if (currentUser?.isAnonymous == false) {
+            // ✅ Show logout button only when fully authenticated
+            if (authStatus is AuthState.Authenticated && !authStatus.user.isAnonymous) {
                 LogoutButton(onLogoutClick = { showLogoutDialog = true })
             }
         }
@@ -200,8 +233,9 @@ private fun SettingsSection(
     onToggleDarkMode: () -> Unit,
     onToggleDynamicColor: () -> Unit,
     onNotificationSettingsClick: () -> Unit,
-    onEditProfileClick: ()-> Unit,
-    isAuthenticated: Boolean,
+    onEditProfileClick: () -> Unit,
+    currentUser: User?,
+    goToWallet: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         ProfileOption(
@@ -225,13 +259,25 @@ private fun SettingsSection(
                 )
             }
         )
-        if(isAuthenticated) {
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            ProfileOption(
-                text = "Edit Profile",
-                icon = Icons.Default.ManageAccounts,
-                onClick = onEditProfileClick,
-            )
+        currentUser?.isAnonymous?.let {
+            if(!it) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ProfileOption(
+                    text = "Edit Profile",
+                    icon = Icons.Default.ManageAccounts,
+                    onClick = onEditProfileClick,
+                )
+            }
+        }
+        currentUser?.isAnonymous?.let {
+            if(!it) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                ProfileOption(
+                    text = "My Wallet",
+                    icon = Icons.Default.AccountBalanceWallet,
+                    onClick = goToWallet,
+                )
+            }
         }
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         NotificationProfileOption(

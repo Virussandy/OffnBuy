@@ -8,5 +8,7 @@ package com.ozonic.offnbuy.domain.model
  */
 data class SupportedStore(
     val name: String = "",
-    val logoUrl: String = ""
+    val logoUrl: String = "",
+    val description: String = ""
+
 )
